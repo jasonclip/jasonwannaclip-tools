@@ -143,7 +143,7 @@ def render_clip(
     if options.watermark:
         command += ["-i", str(options.watermark)]
     if options.end:
-        command += ["-t", f"{max(0.1, options.end - options.start):.3f}"]
+        command += ["-t", f"{max(0.1, (options.end - options.start) / max(0.25, options.speed)):.3f}"]
 
     audio_filters: list[str] = []
     if options.speed != 1.0:
