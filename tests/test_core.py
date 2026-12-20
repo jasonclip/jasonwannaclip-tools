@@ -167,3 +167,33 @@ def test_hdr_and_safe_zone():
     assert "tonemap" not in build_filtergraph(sdr, RenderOptions())[0]
     assert check_safe_zone(80, 1300, 800, 100)["safe"]
     assert not check_safe_zone(200, 1500, 800, 100)["safe"]
+
+
+def test_caption_margin_face_aware():
+    from clipper_tools.subtitles import caption_margin_v
+    assert caption_margin_v(0.35, 0.25) == 430          # face high: default
+    assert caption_margin_v(0.72, 0.30) > 800           # face low: move up
+    assert caption_margin_v(0.95, 0.40) <= 1920 - 320   # clamped to safe zone
+
+
+def test_yunet_checksum_pinned():
+    from clipper_tools.vision import YUNET_SHA256, YUNET_URL
+    assert len(YUNET_SHA256) == 64 and "opencv_zoo" in YUNET_URL
+
+
+def test_jl_cut_graph():
+    from clipper_tools.pro import join_clips
+    import subprocess, tempfile, os
+    with tempfile.TemporaryDirectory() as d:
+        for name, color, freq in [("a", "red", 440), ("b", "blue", 880)]:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+                            "-i", f"color=c={color}:s=320x568:r=30:d=3",
+                            "-f", "lavfi", "-i", f"sine=frequency={freq}:d=3",
+                            "-shortest", f"{d}/{name}.mp4"], check=True)
+        cmd = join_clips(f"{d}/a.mp4", f"{d}/b.mp4", f"{d}/j.mp4",
+                         duration=0.2, jl_cut=0.8, dry_run=True)
+        graph = " ".join(cmd)
+        assert "adelay=" in graph and "amix" in graph
+        cmd = join_clips(f"{d}/a.mp4", f"{d}/b.mp4", f"{d}/l.mp4",
+                         duration=0.2, jl_cut=-0.8, dry_run=True)
+        assert "offset=2.000" in " ".join(cmd)  # picture cuts early for L

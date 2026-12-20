@@ -16,7 +16,7 @@ from .transcribe import load_transcript, save_transcript, transcribe
 from .pro import (AUDIO_CHAINS, GRADES, TRANSITIONS, detect_beats, doctor,
                   join_clips, pack_transcript, qc_pro, tighten_silence)
 from .story import plan_story
-from .vision import detect_focus
+from .vision import detect_face_box, detect_focus
 
 
 def _print(data) -> None:
@@ -62,11 +62,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--start", type=float, default=0.0, help="Clip start offset in the source")
     p.add_argument("--mask-profanity", action="store_true")
     p.add_argument("--accent", default="", help="Comma-separated keywords to accent gold")
+    p.add_argument("--margin-v", type=int, default=None, help="Caption MarginV override")
+    p.add_argument("--face-y", type=float, default=None, help="Normalized face center Y for face-aware caption placement")
+    p.add_argument("--face-h", type=float, default=0.25)
+    p.add_argument("--video", default=None, help="Detect face (YuNet) from this video for caption Y")
     p.add_argument("--srt", action="store_true")
     p.add_argument("--out", required=True)
 
     p = sub.add_parser("focus", help="Detect the main face position for smart cropping")
     p.add_argument("file")
+    p.add_argument("--engine", default="auto", choices=["auto", "yunet", "haar"])
     p.add_argument("--start", type=float, default=0.0)
     p.add_argument("--end", type=float, default=None)
 
@@ -124,6 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True)
     p.add_argument("--transition", default="fade", choices=sorted(TRANSITIONS))
     p.add_argument("--duration", type=float, default=0.5)
+    p.add_argument("--jl-cut", type=float, default=0.0, help="J-cut +seconds (audio leads) / L-cut -seconds (audio lingers)")
     p.add_argument("--dry-run", action="store_true")
 
     p = sub.add_parser("tighten", help="Cut dead air keeping a breathing margin (30ms splice fades)")
@@ -234,14 +240,16 @@ def main(argv: list[str] | None = None) -> int:
                     hook_seconds=args.hook_seconds, clip_start=args.start,
                     mask_profanity=args.mask_profanity,
                     accent_words=[w.strip() for w in args.accent.split(',') if w.strip()],
+                    margin_v=args.margin_v, face_h=args.face_h,
+                    face_y=(detect_face_box(args.video).y if args.video else args.face_y),
                 )
             )
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
             Path(args.out).write_text(content, encoding="utf-8")
             _print({"captions": args.out, "style": args.style})
         elif args.command == "focus":
-            point = detect_focus(args.file, start=args.start, end=args.end)
-            _print(vars(point))
+            box = detect_face_box(args.file, start=args.start, end=args.end, engine=args.engine)
+            _print(vars(box))
         elif args.command == "silence":
             duration = (args.end - args.start) if args.end else None
             ranges = silence_ranges(args.file, start=args.start, duration=duration)
@@ -316,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
             _print({"transcript": str(transcript_path), "clips": results})
         elif args.command == "join":
             command = join_clips(args.first, args.second, args.out,
-                                 transition=args.transition, duration=args.duration,
+                                 transition=args.transition, duration=args.duration, jl_cut=args.jl_cut,
                                  dry_run=args.dry_run)
             if args.dry_run:
                 print(" ".join(command))

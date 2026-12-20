@@ -199,11 +199,17 @@ def join_clips(
     height: int = 1920,
     fps: int = 30,
     dry_run: bool = False,
+    jl_cut: float = 0.0,
 ) -> list[str]:
     """Join two clips with an xfade + audio acrossfade.
 
     xfade demands identical resolution/fps/timebase, so both inputs are
     normalized first. Offset = first duration - transition duration.
+
+    jl_cut: J/L-cut audio offset in seconds. Positive = J-cut (clip 2
+    audio starts jl_cut before the picture transition ends, audio leads);
+    negative = L-cut (clip 1 audio lingers |jl_cut| over clip 2 picture).
+    0 = plain acrossfade. Use a short transition (0.1-0.3s) for J/L feel.
     """
     if transition not in TRANSITIONS:
         raise ValueError(
@@ -216,12 +222,39 @@ def join_clips(
         f"scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},fps={fps},format=yuv420p,setsar=1"
     )
-    graph = (
+    video = (
         f"[0:v]{norm}[v0];[1:v]{norm}[v1];"
         f"[v0][v1]xfade=transition={transition}:duration={duration:.3f}:offset={offset:.3f},format=yuv420p,setsar=1[vout];"
-        f"[0:a]aresample=48000[a0];[1:a]aresample=48000[a1];"
-        f"[a0][a1]acrossfade=d={duration:.3f}:c1=tri:c2=tri[aout]"
     )
+    if jl_cut == 0:
+        audio = (f"[0:a]aresample=48000[a0];[1:a]aresample=48000[a1];"
+                 f"[a0][a1]acrossfade=d={duration:.3f}:c1=tri:c2=tri[aout]")
+    else:
+        second_info = probe(second)
+        if abs(jl_cut) >= min(first_info.duration, second_info.duration):
+            raise ValueError("jl_cut must be shorter than both clips")
+        cut = offset + duration  # picture fully on clip 2
+        if jl_cut > 0:  # J: clip2 audio leads into clip1 picture
+            a1_end, a2_start = cut - jl_cut, cut - jl_cut
+            total = first_info.duration + second_info.duration - duration
+        else:
+            # L: picture cuts early, clip1 audio plays out over clip2.
+            # (Audio cannot extend past its own file, so shift picture.)
+            offset = max(0.1, first_info.duration - duration + jl_cut)
+            video = (f"[0:v]{norm}[v0];[1:v]{norm}[v1];"
+                     f"[v0][v1]xfade=transition={transition}:duration={duration:.3f}:"
+                     f"offset={offset:.3f},format=yuv420p,setsar=1[vout];")
+            a1_end, a2_start = first_info.duration, first_info.duration
+            total = offset + second_info.duration
+        fade = 0.03
+        audio = (
+            f"[0:a]aresample=48000,atrim=0:{a1_end:.3f},asetpts=PTS-STARTPTS,"
+            f"afade=t=out:st={max(0.0, a1_end - fade):.3f}:d={fade}[a0];"
+            f"[1:a]aresample=48000,asetpts=PTS-STARTPTS,"
+            f"afade=t=in:st=0:d={fade},adelay={int(a2_start * 1000)}:all=1[a1];"
+            f"[a0][a1]amix=inputs=2:duration=longest:normalize=0,atrim=0:{total:.3f}[aout]"
+        )
+    graph = video + audio
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     command = [

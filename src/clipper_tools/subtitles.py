@@ -132,12 +132,19 @@ def transcript_to_ass(
     accent_words: list[str] | None = None,
     width: int = 1080,
     height: int = 1920,
+    margin_v: int | None = None,
+    face_y: float | None = None,
+    face_h: float = 0.25,
 ) -> str:
     """Build a word-by-word karaoke ASS subtitle file for a 9:16 clip.
 
     ``clip_start`` shifts transcript timestamps so the clip starts at zero.
     """
     style = STYLES.get(style_name, STYLES["hormozi"])
+    if margin_v is None and face_y is not None:
+        margin_v = caption_margin_v(face_y, face_h, height=height,
+                                    default=style.margin_v)
+    effective_margin = style.margin_v if margin_v is None else margin_v
     words = [
         Word(w.text, max(0.0, w.start - clip_start), max(0.0, w.end - clip_start), w.probability)
         for w in transcript.words
@@ -164,7 +171,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Caption,{style.font},{style.font_size},{style.highlight},{style.primary},{style.outline},{style.back},-1,0,0,0,100,100,0,0,{style.border_style},{style.outline_width},{style.shadow},2,70,70,{style.margin_v},1
+Style: Caption,{style.font},{style.font_size},{style.highlight},{style.primary},{style.outline},{style.back},-1,0,0,0,100,100,0,0,{style.border_style},{style.outline_width},{style.shadow},2,70,70,{effective_margin},1
 Style: Hook,{style.font},104,&H0000F7FF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,3,6,0,8,80,80,250,1
 
 [Events]
@@ -204,3 +211,22 @@ def transcript_to_srt(transcript: Transcript, clip_start: float = 0.0) -> str:
             f"{srt_time(segment.end - clip_start)}\n{segment.text}\n"
         )
     return "\n".join(blocks)
+
+
+def caption_margin_v(face_y: float, face_h: float = 0.25, *,
+                     height: int = 1920, default: int = 430) -> int:
+    """Face-aware caption MarginV (alignment 2 = from bottom).
+
+    Default caption baseline sits ~430px from the bottom. If the face
+    occupies that band, move captions above the face (larger MarginV),
+    clamped so they stay below the top safe zone and above platform UI.
+    If the face is high, captions can sit a little lower (more frame).
+    """
+    face_top = (face_y - face_h / 2) * height
+    face_bottom = (face_y + face_h / 2) * height
+    caption_top = height - default - 180  # approx two-line caption block
+    if face_bottom <= caption_top:
+        return default
+    # Place caption block bottom 60px above the face top.
+    margin = int(height - (face_top - 60))
+    return max(default, min(margin, height - 320))

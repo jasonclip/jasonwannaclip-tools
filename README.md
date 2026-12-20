@@ -13,7 +13,9 @@ macOS, or Linux. No subscription, no watermark, no lock-in.
   sentence boundaries.
 - **Karaoke captions** in ASS format with active-word highlight, pop
   animation, hook overlay, and four built-in styles.
-- **Smart reframe** to 1080x1920: face-focus crop, cinematic blur-fill,
+- **Smart reframe** to 1080x1920: YuNet face detection (MIT model,
+  downloaded on demand with SHA-256 check, Haar fallback), face-focus
+  crop, cinematic blur-fill,
   letterbox, or split-screen.
 - **Effects**: slow punch-in zoom, color pop, speed control, background
   music ducked under dialogue, watermark, fades, sharpening.
@@ -79,6 +81,10 @@ clipper captions footage.transcript.json --hook "Nobody noticed this scene" --st
 clipper render footage.mp4 --out clip.mp4 --start 42 --end 78 --subtitles clip.ass --auto-focus --zoom 1.12
 clipper render footage.mp4 --out clip.mp4 --start 42 --end 78 --grade warm-film --audio-chain dialogue --grain 6
 clipper join clip.mp4 endcard.mp4 --out final.mp4 --transition fade
+clipper join a.mp4 b.mp4 --out j.mp4 --duration 0.2 --jl-cut 0.8   # J-cut
+clipper join a.mp4 b.mp4 --out l.mp4 --duration 0.2 --jl-cut -0.8  # L-cut
+clipper focus footage.mp4 --engine auto   # YuNet box x/y/w/h
+clipper captions t.json --video footage.mp4 --out c.ass  # face-aware Y
 clipper beats music.mp3
 clipper qc final.mp4 --platform tiktok --pro --contact-sheet sheet.jpg
 clipper doctor
