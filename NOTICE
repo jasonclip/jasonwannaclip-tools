@@ -1,0 +1,14 @@
+Jasonwannaclip Tools
+Copyright (c) 2026 Jasonwannaclip
+
+This product includes concepts adapted and rewritten from MIT-licensed
+open-source projects, including Melvynx/video-agent-skills,
+iamaanahmad/agents-video-editing-skills, pycodebr/heditor,
+social-media-skills/video-editing-skill,
+6missedcalls/video-editing-skill, kmilo93sd/agent-video-editor,
+sebetancurch/auto-caption, NaufalRizqullah/opensource-clipping,
+fralapo/clippyme, GrepCut/OpenClipper, and JeremySNR/cutawan.
+See docs/research.md for what was learned from each project.
+
+FFmpeg is a trademark of Fabrice Bellard. This project uses FFmpeg as an
+external program; see docs/licenses.md.

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jasonwannaclip-tools"
+version = "0.1.0"
+description = "Powerful clipper toolkit: vertical reframing, word-level karaoke subtitles, effects, highlight scoring, campaign ledger, and warm-up tracking."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+transcribe = ["faster-whisper>=1.0"]
+transcribe-pro = ["whisperx>=3.1"]
+vision = ["opencv-python>=4.9", "numpy>=1.26"]
+scenes = ["scenedetect[opencv]>=0.6.4"]
+vad = ["silero-vad>=5.1", "torch>=2.2", "torchaudio>=2.2"]
+subs = ["pysubs2>=1.7"]
+all = ["faster-whisper>=1.0", "opencv-python>=4.9", "numpy>=1.26", "scenedetect[opencv]>=0.6.4", "pysubs2>=1.7"]
+
+[project.scripts]
+clipper = "clipper_tools.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
