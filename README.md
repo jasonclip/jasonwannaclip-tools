@@ -29,6 +29,25 @@ macOS, or Linux. No subscription, no watermark, no lock-in.
   See `docs/editing-playbook.md`.
 - **Cinematic trailer preset** (`--preset cinematic-trailer`): clean,
   emotional, music-driven trailer feel, not maximal effects.
+- **Pro finishing** (`clipper grades`): 8 color-grade presets, validated
+  .cube LUTs (tetrahedral), coarse film grain, 3 audio mastering chains,
+  smoothstep-easing punch-in zoom, CAS sharpening.
+- **Transitions + beat sync**: `clipper join` xfade/acrossfade with a
+  curated transition set; `clipper beats` BPM/beat-grid/onsets with no
+  extra dependency.
+- **Delivery QC** (`clipper qc --pro`): black/freeze/silence detection,
+  EBU R128 loudness + true peak, first-frame poster luma, contact sheet.
+  `clipper doctor` checks FFmpeg capabilities; `clipper pack` compacts a
+  transcript for agent reasoning.
+- **Caption styles**: hormozi, clean, neon, minimal, boxed,
+  highlight-box, typewriter, lower-third, plus sparse gold accent words.
+- **Pro finishing v0.2.0**: 8 grade presets, .cube LUT, film grain,
+  audio mastering chains, HDR tonemap, curated transitions, beat
+  detection, dead-air tighten, delivery QC (`clipper qc --pro`).
+- **Playbooks**: `docs/editing-craft-playbook.md` (hook, pacing,
+  composition, typography, color, sound) and
+  `docs/algorithm-strategy.md` (TikTok/Shorts ranking, US geography,
+  hashtags, caption, SEO, clipper campaign strategy).
 - **Agent skills** in `skills/` so an AI assistant can operate the whole
   pipeline with the same rules.
 
@@ -58,7 +77,11 @@ clipper highlights footage.transcript.json --min 15 --max 45
 clipper story footage.transcript.json --target 43 --keywords "hero,fly,world"
 clipper captions footage.transcript.json --hook "Nobody noticed this scene" --start 42 --out clip.ass
 clipper render footage.mp4 --out clip.mp4 --start 42 --end 78 --subtitles clip.ass --auto-focus --zoom 1.12
-clipper qc clip.mp4 --platform shorts
+clipper render footage.mp4 --out clip.mp4 --start 42 --end 78 --grade warm-film --audio-chain dialogue --grain 6
+clipper join clip.mp4 endcard.mp4 --out final.mp4 --transition fade
+clipper beats music.mp3
+clipper qc final.mp4 --platform tiktok --pro --contact-sheet sheet.jpg
+clipper doctor
 clipper serve            # dashboard at http://127.0.0.1:8765/
 ```
 

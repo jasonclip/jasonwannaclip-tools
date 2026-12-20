@@ -13,6 +13,8 @@ from .qc import qc_clip
 from .render import RenderOptions, render_clip
 from .subtitles import STYLES, transcript_to_ass, transcript_to_srt
 from .transcribe import load_transcript, save_transcript, transcribe
+from .pro import (AUDIO_CHAINS, GRADES, TRANSITIONS, detect_beats, doctor,
+                  join_clips, pack_transcript, qc_pro, tighten_silence)
 from .story import plan_story
 from .vision import detect_focus
 
@@ -59,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hook-seconds", type=float, default=3.0)
     p.add_argument("--start", type=float, default=0.0, help="Clip start offset in the source")
     p.add_argument("--mask-profanity", action="store_true")
+    p.add_argument("--accent", default="", help="Comma-separated keywords to accent gold")
     p.add_argument("--srt", action="store_true")
     p.add_argument("--out", required=True)
 
@@ -87,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--speed", type=float, default=1.0)
     p.add_argument("--color-pop", action="store_true")
     p.add_argument("--preset", default=None, choices=["guideline", "cinematic-trailer"], help="guideline: clean story cut; cinematic-trailer: warm grade, vignette, letterbox")
+    p.add_argument("--grade", default=None, choices=sorted(GRADES), help="Pro color grade preset")
+    p.add_argument("--lut", default=None, help=".cube 3D LUT file (tetrahedral)")
+    p.add_argument("--grain", type=int, default=0, help="Coarse film grain 1-20")
+    p.add_argument("--audio-chain", default=None, choices=sorted(AUDIO_CHAINS), help="Pro audio mastering chain")
+    p.add_argument("--tonemap", default="auto", choices=["auto", "hable", "mobius", "reinhard", "off"], help="HDR->SDR tonemap when source is HDR")
     p.add_argument("--no-loudnorm", action="store_true")
     p.add_argument("--bgm", default=None, help="Background music file, ducked under dialogue")
     p.add_argument("--bgm-volume", type=float, default=0.12)
@@ -110,9 +118,38 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--keywords", default="")
     p.add_argument("--mask-profanity", action="store_true")
 
+    p = sub.add_parser("join", help="Join two clips with an xfade transition + audio crossfade")
+    p.add_argument("first")
+    p.add_argument("second")
+    p.add_argument("--out", required=True)
+    p.add_argument("--transition", default="fade", choices=sorted(TRANSITIONS))
+    p.add_argument("--duration", type=float, default=0.5)
+    p.add_argument("--dry-run", action="store_true")
+
+    p = sub.add_parser("tighten", help="Cut dead air keeping a breathing margin (30ms splice fades)")
+    p.add_argument("file")
+    p.add_argument("--out", required=True)
+    p.add_argument("--margin", type=float, default=0.2)
+    p.add_argument("--noise-db", type=float, default=-35.0)
+    p.add_argument("--min-silence", type=float, default=0.6)
+    p.add_argument("--dry-run", action="store_true")
+
+    p = sub.add_parser("beats", help="Detect BPM, beat grid and onsets for cut-on-the-beat")
+    p.add_argument("file")
+
+    p = sub.add_parser("pack", help="Packed transcript for agent reasoning (~12KB)")
+    p.add_argument("transcript")
+    p.add_argument("--out", default=None)
+
+    p = sub.add_parser("doctor", help="Check FFmpeg capabilities on this machine")
+
+    p = sub.add_parser("grades", help="List pro grade presets, audio chains and transitions")
+
     p = sub.add_parser("qc", help="Validate a rendered clip before posting")
     p.add_argument("file")
     p.add_argument("--platform", default="shorts", choices=["shorts", "tiktok", "reels"])
+    p.add_argument("--pro", action="store_true", help="Delivery QC: black/freeze/silence/loudness/first-frame")
+    p.add_argument("--contact-sheet", default=None, help="Write a contact sheet JPG (with --pro)")
 
     p = sub.add_parser("campaign", help="Add a campaign to the ledger")
     p.add_argument("--db", default="clipper.db")
@@ -196,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
                     transcript, args.style, hook=args.hook,
                     hook_seconds=args.hook_seconds, clip_start=args.start,
                     mask_profanity=args.mask_profanity,
+                    accent_words=[w.strip() for w in args.accent.split(',') if w.strip()],
                 )
             )
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -233,6 +271,7 @@ def main(argv: list[str] | None = None) -> int:
                     zoom=args.zoom, speed=args.speed, color_pop=args.color_pop,
                     loudnorm=not args.no_loudnorm, bgm=args.bgm, extra_video_filters=preset_filters,
                     bgm_volume=args.bgm_volume, watermark=args.watermark, crf=args.crf,
+                    grade=args.grade, lut=args.lut, grain=args.grain, audio_chain=args.audio_chain, tonemap=args.tonemap,
                 ),
                 dry_run=args.dry_run,
             )
@@ -275,8 +314,39 @@ def main(argv: list[str] | None = None) -> int:
                     "qc": qc_clip(clip_path, args.platform),
                 })
             _print({"transcript": str(transcript_path), "clips": results})
+        elif args.command == "join":
+            command = join_clips(args.first, args.second, args.out,
+                                 transition=args.transition, duration=args.duration,
+                                 dry_run=args.dry_run)
+            if args.dry_run:
+                print(" ".join(command))
+            else:
+                _print(qc_clip(args.out))
+        elif args.command == "tighten":
+            _print(tighten_silence(args.file, args.out, margin=args.margin,
+                                   noise_db=args.noise_db,
+                                   min_silence=args.min_silence,
+                                   dry_run=args.dry_run))
+        elif args.command == "beats":
+            _print(detect_beats(args.file))
+        elif args.command == "pack":
+            packed = pack_transcript(load_transcript(args.transcript))
+            if args.out:
+                Path(args.out).write_text(packed, encoding="utf-8")
+                _print({"packed": args.out, "chars": len(packed)})
+            else:
+                print(packed, end="")
+        elif args.command == "doctor":
+            _print(doctor())
+        elif args.command == "grades":
+            _print({"grades": {k: v["use"] for k, v in GRADES.items()},
+                    "audio_chains": {k: v["use"] for k, v in AUDIO_CHAINS.items()},
+                    "transitions": TRANSITIONS})
         elif args.command == "qc":
-            _print(qc_clip(args.file, args.platform))
+            if args.pro:
+                _print(qc_pro(args.file, args.platform, contact_sheet=args.contact_sheet))
+            else:
+                _print(qc_clip(args.file, args.platform))
         elif args.command == "campaign":
             connection = connect(args.db)
             campaign_id = add_campaign(

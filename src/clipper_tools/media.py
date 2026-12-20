@@ -40,6 +40,13 @@ class MediaInfo:
     has_audio: bool
     video_codec: str | None
     audio_codec: str | None
+    color_transfer: str | None = None
+    color_primaries: str | None = None
+
+    @property
+    def is_hdr(self) -> bool:
+        return self.color_transfer in ("smpte2084", "arib-std-b67") or \
+            self.color_primaries == "bt2020"
 
     @property
     def is_vertical(self) -> bool:
@@ -72,6 +79,8 @@ def probe(path: str | Path) -> MediaInfo:
         has_audio=bool(audio),
         video_codec=video.get("codec_name"),
         audio_codec=audio.get("codec_name"),
+        color_transfer=video.get("color_transfer"),
+        color_primaries=video.get("color_primaries"),
     )
 
 

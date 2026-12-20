@@ -47,3 +47,39 @@ FFmpeg (render) + faster-whisper (word timestamps) + ASS/libass
 Silero VAD (silence) + SQLite (ledger). MoviePy was rejected as the
 render engine (too slow for batch) and Ultralytics YOLO as a core
 dependency (AGPL-3.0). Details in [licenses.md](licenses.md).
+
+## Round 2 (2026-12-20, professional finishing)
+
+New candidates studied; concepts reimplemented, no code copied.
+Full report: workspace/clipper-work/research-2026-12-20/part1-repo-skills.md
+
+- **heygen-com/hyperframes** (Apache-2.0) — HTML->MP4 motion graphics,
+  registry blocks, reverse-any-video beat map. Optional module only.
+- **browser-use/video-use** (MIT) — packed transcript, timeline view,
+  EDL, self-eval at cut boundaries, 30ms splice fades. Adopted: pack.
+- **kajisho5/ffmpeg-skill** (MIT) — typed tools, probe->edit->verify,
+  doctor capability check. Adopted: doctor + structured QC returns.
+- **KyaniteLabs/kinocut** (Apache-2.0) — video receipt, quality gates.
+- **haidrrrry/claude-remotion-skill** (MIT) — motion rules: easing not
+  linear, layered grade+grain+vignette. Adopted: smoothstep zoom.
+- **MakeMyClip/editor** (MIT) — J/L-cuts, hook title, punch presets.
+- **andriidrok1/autobroll** (MIT) — phrase-aware captions, sparse
+  accent words, face-aware caption Y. Adopted: --accent.
+- **WyattBlue/auto-editor** (Unlicense) — silence labels + margin.
+  Adopted: `clipper tighten`.
+- **MarioRodrigues10/shorts**, **Domica/CapRust**,
+  **aniruddhaadak80/OpenCaptions**, **xniperbuilds/ripclips** (all MIT)
+  — caption style variety, LUT import, RNNoise denoise, face reframe.
+- **tomastimelock/color-fx** (MIT, archived), **Lumonopolis/lut-match**
+  (MIT) — film-stock grades as LUTs, skin-protected .cube fitting.
+  Adopted: grade presets + validated tetrahedral LUT application.
+- **librosa** (ISC) — beat/onset reference; stdlib detector shipped,
+  librosa as optional `beat` extra. **CPJKU/beat_this** (MIT) noted.
+- **xiph/rnnoise** (BSD-3), **Rikorose/DeepFilterNet** (MIT/Apache),
+  Resemble Enhance (Apache-2.0) — denoise ladder beyond afftdn.
+- **MediaPipe** (Apache-2.0) — future subject tracking; smooth crop
+  path shipped now so tracking output will not jitter.
+- Concept only: **francozanardi/tscaps** (AGPL-3.0),
+  **hormuz-labs/agentshot** (GPL-3.0),
+  **synthixx/motion-graphics-master-skill** (license ambiguous),
+  **adefossez/demucs** weights (scientific use only).

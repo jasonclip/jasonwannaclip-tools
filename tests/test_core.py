@@ -92,3 +92,78 @@ def test_story_plan_is_contiguous():
     assert plan["internal_cuts"] == 0
     assert 40 <= plan["duration"] <= 46
     assert len(plan["beats"]) == 3
+
+
+def test_pro_grades_and_chains():
+    from clipper_tools.pro import AUDIO_CHAINS, GRADES, audio_chain_filters, grade_filters
+    assert len(GRADES) >= 8 and len(AUDIO_CHAINS) >= 3
+    assert grade_filters("teal-orange") and audio_chain_filters("dialogue")
+    try:
+        grade_filters("nope"); assert False
+    except ValueError:
+        pass
+
+
+def test_lut_validation(tmp_path=None):
+    import tempfile
+    from pathlib import Path
+    from clipper_tools.pro import lut_filter, validate_lut
+    n = 2
+    rows = "\n".join(f"{r} {g} {b}" for b in (0, 1) for g in (0, 1) for r in (0, 1))
+    with tempfile.TemporaryDirectory() as d:
+        cube = Path(d) / "id.cube"
+        cube.write_text(f'TITLE "id"\nLUT_3D_SIZE {n}\n{rows}\n')
+        assert validate_lut(cube)["valid"]
+        assert "interp=tetrahedral" in lut_filter(cube)
+        cube.write_text("LUT_3D_SIZE 17\n0 0 0\n")
+        try:
+            validate_lut(cube); assert False
+        except ValueError:
+            pass
+
+
+def test_smooth_crop_path_and_snap():
+    from clipper_tools.pro import smooth_crop_path, snap_to_beat
+    jitter = [(0.5 + (0.03 if i % 2 else -0.03), 0.5) for i in range(30)]
+    path = smooth_crop_path(jitter)
+    steps = [abs(path[i][0] - path[i - 1][0]) for i in range(1, len(path))]
+    assert max(steps) <= 0.02 and abs(path[-1][0] - 0.5) < 0.03
+    assert snap_to_beat(1.02, [0.5, 1.0, 1.5]) == 1.0
+    assert snap_to_beat(1.30, [0.5, 1.0, 1.5], max_shift=0.1) == 1.30
+
+
+def test_caption_styles_and_accent():
+    from clipper_tools.subtitles import STYLES
+    assert {"boxed", "highlight-box", "typewriter", "lower-third"} <= set(STYLES)
+    ass = transcript_to_ass(sample_transcript(), "boxed", accent_words=["secret"])
+    assert ",3," in ass  # opaque box border style
+    assert r"\1c&H0000D7FF&" in ass
+
+
+def test_pack_transcript_marks_gaps():
+    from clipper_tools.pro import pack_transcript
+    packed = pack_transcript(sample_transcript())
+    assert "[gap" in packed and "nobody told you" in packed
+
+
+def test_grade_before_captions_in_filtergraph():
+    info = MediaInfo("in.mp4", 60, 1920, 1080, 30, True, "h264", "aac")
+    graph, _ = build_filtergraph(info, RenderOptions(
+        grade="warm-film", grain=6, subtitles="clip.ass", zoom=1.1))
+    assert graph.index("curves") < graph.index("noise=") < graph.index("subtitles=")
+    assert "pow(min(t/" in graph  # smoothstep easing, not linear
+
+
+def test_hdr_and_safe_zone():
+    from clipper_tools.pro import check_safe_zone
+    hdr = MediaInfo("in.mp4", 60, 3840, 2160, 24, True, "hevc", "aac",
+                    color_transfer="smpte2084", color_primaries="bt2020")
+    assert hdr.is_hdr
+    graph, _ = build_filtergraph(hdr, RenderOptions())
+    assert "tonemap=tonemap=hable" in graph
+    sdr = MediaInfo("in.mp4", 60, 1920, 1080, 30, True, "h264", "aac",
+                    color_transfer="bt709", color_primaries="bt709")
+    assert not sdr.is_hdr
+    assert "tonemap" not in build_filtergraph(sdr, RenderOptions())[0]
+    assert check_safe_zone(80, 1300, 800, 100)["safe"]
+    assert not check_safe_zone(200, 1500, 800, 100)["safe"]

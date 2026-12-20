@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .media import MediaInfo, loudness_stats, probe, require_binary, run
+from .pro import audio_chain_filters, grade_filters, grain_filter, lut_filter
 
 PLATFORMS = {
     "shorts": {"width": 1080, "height": 1920, "max_seconds": 180, "label": "YouTube Shorts"},
@@ -35,6 +36,11 @@ class RenderOptions:
     preset: str = "medium"
     fps: int = 30
     extra_video_filters: list[str] = field(default_factory=list)
+    grade: str | None = None        # pro grade preset name (see pro.GRADES)
+    lut: str | None = None          # .cube 3D LUT path, tetrahedral interp
+    grain: int = 0                  # coarse temporal grain strength 1-20
+    audio_chain: str | None = None  # dialogue | trailer | clean-voice
+    tonemap: str = "auto"  # auto | hable | mobius | reinhard | off
 
 
 def _escape_filter_path(path: str) -> str:
@@ -93,27 +99,42 @@ def build_filtergraph(info: MediaInfo, options: RenderOptions) -> tuple[str, str
 
     chain = ["[v0]"]
     steps: list[str] = []
+    if options.tonemap != "off" and info.is_hdr:
+        # HDR (PQ/HLG, bt2020) -> SDR Rec.709 before any grade/caption.
+        curve = options.tonemap if options.tonemap in ("hable", "mobius", "reinhard") else "hable"
+        steps.append("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
+                     f"tonemap=tonemap={curve}:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
     if options.zoom and options.zoom > 1.001:
         # Slow punch-in across the whole clip using a time-based crop.
+        # Smoothstep easing, never linear: slow start, settle at the end.
+        ease = f"(pow(min(t/{duration:.3f},1),2)*(3-2*min(t/{duration:.3f},1)))"
         steps.append(
-            f"crop=w='iw/(1+({options.zoom - 1:.4f})*min(t/{duration:.3f},1))':"
-            f"h='ih/(1+({options.zoom - 1:.4f})*min(t/{duration:.3f},1))',"
+            f"crop=w='iw/(1+({options.zoom - 1:.4f})*{ease})':"
+            f"h='ih/(1+({options.zoom - 1:.4f})*{ease})',"
             f"scale={width}:{height}:flags=lanczos"
         )
     if options.speed != 1.0:
         steps.append(f"setpts=PTS/{options.speed:.4f}")
+    # Finishing order is non-commutative: grade -> LUT -> grain ->
+    # sharpen -> captions (never graded) -> fade -> extras.
     if options.color_pop:
         steps.append("eq=saturation=1.18:contrast=1.06:brightness=0.01")
+    steps.extend(grade_filters(options.grade))
+    if options.lut:
+        steps.append(lut_filter(options.lut))
+    if options.grain:
+        steps.append(grain_filter(options.grain))
     if options.sharpen:
-        steps.append("unsharp=5:5:0.55:5:5:0.0")
+        steps.append("cas=strength=0.55")
     if options.subtitles:
         steps.append(f"subtitles='{_escape_filter_path(options.subtitles)}'")
+    steps.extend(options.extra_video_filters)
     if options.fade > 0:
         fade_out_start = max(0.0, duration - options.fade)
         steps.append(f"fade=t=in:st=0:d={options.fade:.2f}")
         steps.append(f"fade=t=out:st={fade_out_start:.2f}:d={options.fade:.2f}")
-    steps.extend(options.extra_video_filters)
     steps.append(f"fps={options.fps}")
+    steps.append("setsar=1")
     steps.append("format=yuv420p")
     filters.append(chain[0] + ",".join(steps) + "[vout]")
     return ";".join(filters), "[vout]"
@@ -146,6 +167,7 @@ def render_clip(
         command += ["-t", f"{max(0.1, (options.end - options.start) / max(0.25, options.speed)):.3f}"]
 
     audio_filters: list[str] = []
+    audio_filters.extend(audio_chain_filters(options.audio_chain))
     if options.speed != 1.0:
         audio_filters.append(f"atempo={min(2.0, max(0.5, options.speed)):.4f}")
     if options.loudnorm and info.has_audio:
@@ -200,7 +222,8 @@ def render_clip(
         command += ["-map", audio_map, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     command += [
         "-c:v", "libx264", "-preset", options.preset, "-crf", str(options.crf),
-        "-profile:v", "high", "-movflags", "+faststart",
+        "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
+        "-color_trc", "bt709", "-movflags", "+faststart",
         "-metadata", "comment=Rendered with jasonwannaclip-tools",
         str(output),
     ]

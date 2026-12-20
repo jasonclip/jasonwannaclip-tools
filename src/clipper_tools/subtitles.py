@@ -29,6 +29,7 @@ class CaptionStyle:
     words_per_event: int = 4
     uppercase: bool = True
     pop: bool = True
+    border_style: int = 1  # 1=outline+shadow, 3=opaque box
 
 
 STYLES: dict[str, CaptionStyle] = {
@@ -40,6 +41,27 @@ STYLES: dict[str, CaptionStyle] = {
     "neon": CaptionStyle(
         name="neon", font="Arial Black", font_size=96, highlight="&H00FF00FF",
         outline_width=8, margin_v=450, words_per_event=3,
+    ),
+    "boxed": CaptionStyle(
+        name="boxed", font="Arial Black", font_size=78, highlight="&H0000F7FF",
+        back="&H99000000", outline_width=10, shadow=0, margin_v=410,
+        words_per_event=3, border_style=3,
+    ),
+    "highlight-box": CaptionStyle(
+        name="highlight-box", font="Arial Black", font_size=84,
+        highlight="&H00000000", primary="&H00FFFFFF", back="&H0000F7FF",
+        outline_width=8, shadow=0, margin_v=420, words_per_event=3,
+        border_style=3,
+    ),
+    "typewriter": CaptionStyle(
+        name="typewriter", font="Courier New", font_size=68,
+        highlight="&H0000F7FF", outline_width=5, margin_v=380,
+        words_per_event=2, uppercase=False, pop=False,
+    ),
+    "lower-third": CaptionStyle(
+        name="lower-third", font="Arial", font_size=58, highlight="&H0000D7FF",
+        outline_width=4, margin_v=300, words_per_event=6, uppercase=False,
+        pop=False,
     ),
     "minimal": CaptionStyle(
         name="minimal", font="Arial", font_size=60, highlight="&H00FFFFFF",
@@ -82,7 +104,8 @@ def chunk_words(words: list[Word], size: int, max_gap: float = 0.65) -> list[lis
     return chunks
 
 
-def _event_text(chunk: list[Word], style: CaptionStyle, mask_profanity: bool) -> str:
+def _event_text(chunk: list[Word], style: CaptionStyle, mask_profanity: bool,
+                accent: set[str] | None = None) -> str:
     parts: list[str] = []
     for word in chunk:
         text = clean_word(word.text, mask_profanity)
@@ -91,6 +114,9 @@ def _event_text(chunk: list[Word], style: CaptionStyle, mask_profanity: bool) ->
         duration_cs = max(8, int(round((word.end - word.start) * 100)))
         # \kf sweeps the highlight colour across the word as it is spoken.
         pop = r"\fscx112\fscy112\t(0,90,\fscx100\fscy100)" if style.pop else ""
+        # Sparse accent: 1-2 emotional keywords per line in gold, larger.
+        if accent and re.sub(r"[^a-z']", "", text.lower()) in accent:
+            pop += r"\1c&H0000D7FF&\fscx118\fscy118"
         parts.append(rf"{{\kf{duration_cs}{pop}}}{text}")
     return " ".join(parts)
 
@@ -103,6 +129,7 @@ def transcript_to_ass(
     hook_seconds: float = 3.0,
     clip_start: float = 0.0,
     mask_profanity: bool = False,
+    accent_words: list[str] | None = None,
     width: int = 1080,
     height: int = 1920,
 ) -> str:
@@ -137,7 +164,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Caption,{style.font},{style.font_size},{style.highlight},{style.primary},{style.outline},{style.back},-1,0,0,0,100,100,0,0,1,{style.outline_width},{style.shadow},2,70,70,{style.margin_v},1
+Style: Caption,{style.font},{style.font_size},{style.highlight},{style.primary},{style.outline},{style.back},-1,0,0,0,100,100,0,0,{style.border_style},{style.outline_width},{style.shadow},2,70,70,{style.margin_v},1
 Style: Hook,{style.font},104,&H0000F7FF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,3,6,0,8,80,80,250,1
 
 [Events]
@@ -155,7 +182,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         end = max(chunk[-1].end + 0.12, start + 0.35)
         lines.append(
             f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Caption,,0,0,0,,"
-            + _event_text(chunk, style, mask_profanity)
+            + _event_text(chunk, style, mask_profanity,
+                          {w.lower() for w in (accent_words or [])})
         )
     return "\n".join(lines) + "\n"
 
