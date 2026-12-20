@@ -24,6 +24,11 @@ macOS, or Linux. No subscription, no watermark, no lock-in.
   estimated earnings, payout tracking (SQLite).
 - **Warm-up log** with feed-test results per account.
 - **Web dashboard** on `http://127.0.0.1:8765/`.
+- **Story-arc planning** (`clipper story`): one contiguous segment,
+  premise -> turn -> payoff, hook/story overlays, no internal cuts.
+  See `docs/editing-playbook.md`.
+- **Cinematic trailer preset** (`--preset cinematic-trailer`): clean,
+  emotional, music-driven trailer feel, not maximal effects.
 - **Agent skills** in `skills/` so an AI assistant can operate the whole
   pipeline with the same rules.
 
@@ -50,6 +55,7 @@ Step by step:
 ```bash
 clipper transcribe footage.mp4 --model small
 clipper highlights footage.transcript.json --min 15 --max 45
+clipper story footage.transcript.json --target 43 --keywords "hero,fly,world"
 clipper captions footage.transcript.json --hook "Nobody noticed this scene" --start 42 --out clip.ass
 clipper render footage.mp4 --out clip.mp4 --start 42 --end 78 --subtitles clip.ass --auto-focus --zoom 1.12
 clipper qc clip.mp4 --platform shorts

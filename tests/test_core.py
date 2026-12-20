@@ -80,3 +80,15 @@ def test_ledger_report(tmp_path=None):
     assert data["total_estimated_earnings"] == 100.0
     assert data["warmup"][0]["best_feed_in_niche"] == 8
     assert estimated_earnings(1_000_000, 2.0, max_per_clip=600) == 600.0
+
+
+def test_story_plan_is_contiguous():
+    from clipper_tools.models import Segment, Transcript
+    from clipper_tools.story import plan_story
+    segs = [Segment(text=f"Line {i} about the hero saving the world.",
+                    start=float(i * 5), end=float(i * 5 + 4)) for i in range(20)]
+    plan = plan_story(Transcript(segments=segs, language="en"),
+                      target_seconds=43, keywords=["hero", "world"])
+    assert plan["internal_cuts"] == 0
+    assert 40 <= plan["duration"] <= 46
+    assert len(plan["beats"]) == 3

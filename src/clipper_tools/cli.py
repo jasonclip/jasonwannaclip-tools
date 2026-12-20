@@ -13,6 +13,7 @@ from .qc import qc_clip
 from .render import RenderOptions, render_clip
 from .subtitles import STYLES, transcript_to_ass, transcript_to_srt
 from .transcribe import load_transcript, save_transcript, transcribe
+from .story import plan_story
 from .vision import detect_focus
 
 
@@ -45,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max", type=float, default=45.0, dest="max_seconds")
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--keywords", default="", help="Comma-separated campaign keywords")
+
+    p = sub.add_parser("story", help="Plan one contiguous story-arc segment (no internal cuts)")
+    p.add_argument("transcript")
+    p.add_argument("--target", type=float, default=43.0, help="Target seconds")
+    p.add_argument("--keywords", default="", help="Comma-separated story keywords")
 
     p = sub.add_parser("captions", help="Build karaoke ASS (or SRT) captions from a transcript")
     p.add_argument("transcript")
@@ -80,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--zoom", type=float, default=1.0, help="Slow punch-in, e.g. 1.12")
     p.add_argument("--speed", type=float, default=1.0)
     p.add_argument("--color-pop", action="store_true")
+    p.add_argument("--preset", default=None, choices=["guideline", "cinematic-trailer"], help="guideline: clean story cut; cinematic-trailer: warm grade, vignette, letterbox")
     p.add_argument("--no-loudnorm", action="store_true")
     p.add_argument("--bgm", default=None, help="Background music file, ducked under dialogue")
     p.add_argument("--bgm-volume", type=float, default=0.12)
@@ -176,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
                 limit=args.limit, keywords=keywords,
             )
             _print([c.to_dict() for c in candidates])
+        elif args.command == "story":
+            transcript = load_transcript(args.transcript)
+            keywords = [k.strip() for k in args.keywords.split(",") if k.strip()]
+            _print(plan_story(transcript, target_seconds=args.target, keywords=keywords))
         elif args.command == "captions":
             transcript = load_transcript(args.transcript)
             content = (
@@ -205,13 +216,22 @@ def main(argv: list[str] | None = None) -> int:
                 focus_x, focus_y = point.x, point.y
                 print(f"Auto-focus: x={focus_x} y={focus_y} confidence={point.confidence}",
                       file=sys.stderr)
+            preset_filters = []
+            if args.preset == "cinematic-trailer":
+                preset_filters = ["eq=contrast=1.05:saturation=1.12:brightness=0.015",
+                                  "colorbalance=rs=0.05:bs=-0.05:rh=0.03:bh=-0.03",
+                                  "vignette=PI/5",
+                                  "drawbox=x=0:y=0:w=iw:h=70:color=black@0.92:t=fill",
+                                  "drawbox=x=0:y=ih-70:w=iw:h=70:color=black@0.92:t=fill"]
+            elif args.preset == "guideline":
+                preset_filters = ["eq=saturation=1.08:contrast=1.03"]
             command = render_clip(
                 args.file, args.out,
                 RenderOptions(
                     start=args.start, end=args.end, platform=args.platform, mode=args.mode,
                     focus_x=focus_x, focus_y=focus_y, subtitles=args.subtitles,
                     zoom=args.zoom, speed=args.speed, color_pop=args.color_pop,
-                    loudnorm=not args.no_loudnorm, bgm=args.bgm,
+                    loudnorm=not args.no_loudnorm, bgm=args.bgm, extra_video_filters=preset_filters,
                     bgm_volume=args.bgm_volume, watermark=args.watermark, crf=args.crf,
                 ),
                 dry_run=args.dry_run,
